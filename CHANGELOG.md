@@ -6,6 +6,13 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **`verify_claims` no longer marks what is right.** The paper found it
+  objecting to round amounts, to numbers inside the names of funds and
+  issuers, and to one share that `exposure` shows. On the paper's 72 letters
+  the false marks fall from 271 to 7, and every wrong figure is still marked
+  ([0052](docs/decisions/0052-a-letter-may-round.md)).
+- **An amount with spaces between its thousands is refused in a document**
+  and not read as its last part: `1 330,00 EUR` was taken for `330,00 EUR`.
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its

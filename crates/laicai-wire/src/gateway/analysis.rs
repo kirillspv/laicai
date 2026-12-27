@@ -340,7 +340,9 @@ impl Gateway {
             breaches
                 .iter()
                 .map(|b| {
-                    self.session.facts.insert(Fact::from(b.measured));
+                    self.session
+                        .facts
+                        .extend([Fact::from(b.measured), Fact::from(b.limit)]);
                     let mut row = json!({
                         "guideline": guidelines[b.rule].name,
                         "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),

@@ -876,3 +876,119 @@ fn no_flipped_bit_in_an_archive_is_taken_for_a_crash() {
         assert!(restart(&unfilled).is_ok(), "zeros from {cut}");
     }
 }
+
+/// What the check of a letter leaves unsupported in `text`.
+fn marked<'a>(text: &'a str, facts: &[Fact], names: &[&str]) -> Vec<&'a str> {
+    claims::check_draft(text, facts, names)
+        .into_iter()
+        .filter(|f| f.backed_by.is_none())
+        .map(|f| &text[f.span])
+        .collect()
+}
+
+#[test]
+fn a_round_amount_in_a_letter_is_read_as_rounded() {
+    let euros = |minor| [Fact::from(Money::from_minor(minor, Currency::EUR))];
+    for (text, minor) in [
+        ("€985,000", 98_535_334),
+        ("rund 844.000 Euro", 84_380_850),
+        ("986,250 EUR", 98_624_869),
+        ("€10,733,800", 1_073_383_789),
+        ("800.000 Euro", 79_648_544),
+        ("-985,000 EUR", -98_535_334),
+    ] {
+        assert_eq!(marked(text, &euros(minor), &[]), Vec::<&str>::new());
+        // The calculator is given figures as they were served, and
+        // whoever reads a document is not helped to round it.
+        assert_eq!(claims::unsupported(text, &euros(minor)).len(), 1, "{text}");
+        assert!(!claims::states(text, euros(minor)[0]));
+    }
+    for (text, minor) in [
+        ("€985,000", 98_550_100),       // nearer to 986,000
+        ("611.000 Euro", 61_155_352),   // cut off and not rounded
+        ("€985,001", 98_535_334),       // says it is exact
+        ("985,000.00 EUR", 98_535_334), // so does this
+        ("0.985000 million EUR", 98_535_334),
+        ("800,000 EUR", 75_000_100), // two digits are always meant
+        ("9,000 EUR", 902_000),      // too small to be a round figure
+        ("985,000 USD", 98_535_334),
+        ("985,000", 98_535_334), // of what?
+    ] {
+        assert_eq!(marked(text, &euros(minor), &[]), [text]);
+    }
+}
+
+#[test]
+fn the_digits_in_a_name_are_not_a_figure() {
+    let names = [
+        "S&P 500 Tracker",
+        "Fonds 2 Prozent",
+        "Issuer 77",
+        "42 Capital",
+    ];
+    let text = "Your S&P 500 Tracker, Fonds 2 Prozent, Issuer 77, 42 Capital and Emittent 01542.";
+    assert_eq!(marked(text, &[], &names), Vec::<&str>::new());
+    assert_eq!(marked(text, &[], &[]), ["500", "2 Prozent", "77", "42"]);
+    // Only the whole name, and only where it stands.
+    for (text, left) in [
+        ("S&P 500 rose", "500"),
+        ("Issuer 77.5", "77.5"),
+        ("Issuer 77,000 EUR", "77,000 EUR"),
+        ("Issuer 77 holds 77", "77"),
+        ("MyIssuer 77", "77"),
+        ("0500 EUR", "0500 EUR"),
+        ("EUR 0500", "EUR 0500"),
+        ("0.5", "0.5"),
+        ("05 %", "05 %"),
+    ] {
+        assert_eq!(marked(text, &[], &names), [left]);
+    }
+}
+
+#[test]
+fn a_share_may_be_rounded_from_the_share_that_was_shown() {
+    // Served as 10.45, and 10.5 is how a person rounds that.
+    let share = [Fact::from(Ppb(104_470_000))];
+    assert_eq!(marked("10,5 Prozent", &share, &[]), Vec::<&str>::new());
+    assert_eq!(marked("10.4 per cent", &share, &[]), Vec::<&str>::new());
+    assert_eq!(marked("10.6 per cent", &share, &[]), ["10.6 per cent"]);
+    assert_eq!(claims::unsupported("10,5 Prozent", &share).len(), 1);
+}
+
+#[test]
+fn spaces_may_set_thousands_apart_in_a_letter_and_never_in_a_document() {
+    let held = [Fact::from(Money::from_minor(24_072_305, Currency::EUR))];
+    for text in [
+        "240 723,05 Euro",
+        "240\u{202f}723,05 €",
+        "EUR 240\u{a0}723.05",
+        "240 000 Euro",
+    ] {
+        assert_eq!(marked(text, &held, &[]), Vec::<&str>::new());
+    }
+    assert_eq!(marked("240 724 Euro", &held, &[]), ["240 724 Euro"]);
+    // Two numbers that happen to stand together are still two.
+    let two = [
+        Fact::from(12),
+        Fact::from(Money::from_minor(50_000, Currency::EUR)),
+    ];
+    assert_eq!(marked("Position 12 500 EUR", &two, &[]), Vec::<&str>::new());
+    assert_eq!(marked("rows 100 200 300", &[], &[]).len(), 3);
+    // A document gets no guess: ten at 330,00, or 10330,00?
+    for text in ["brut 1 330,00 EUR", "10 330,00 EUR", "EUR 1\u{a0}330,00"] {
+        assert_eq!(claims::amounts(text), [], "{text}");
+    }
+    let whole = Fact::from(Money::from_minor(133_000, Currency::EUR));
+    assert!(!claims::states("1 330,00 EUR", whole));
+    assert!(claims::states("1.330,00 EUR", whole));
+}
+
+#[test]
+fn one_million_is_written_without_its_plural() {
+    let worth = [Fact::from(Money::from_minor(98_535_334, Currency::EUR))];
+    assert_eq!(
+        marked("rund 1 Million Euro", &worth, &[]),
+        Vec::<&str>::new()
+    );
+    assert_eq!(marked("rund 1 Milliarde Euro", &worth, &[]).len(), 1);
+}
