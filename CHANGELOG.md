@@ -13,6 +13,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   ([0052](docs/decisions/0052-a-letter-may-round.md)).
 - **An amount with spaces between its thousands is refused in a document**
   and not read as its last part: `1 330,00 EUR` was taken for `330,00 EUR`.
+- **laicai can be installed without a compiler**: `scripts/install.sh` takes
+  the latest release and checks its digest.
 - **The paper is written anew**, as *Keeping Exact Books with Inexact Agents*
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its
