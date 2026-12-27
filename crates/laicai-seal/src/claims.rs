@@ -219,8 +219,9 @@ fn findings(
     for token in tokens(text) {
         let backed_by = backing(&token, facts);
         // `240 000 Euro` is one amount, and `Position 3 500 EUR` may be
-        // two numbers. Both are honest if every number in them is.
-        if token.spaced && backed_by.is_none() {
+        // two numbers. Both are honest if every number in them is. Nobody
+        // begins a number with `000`, so there `EUR 10 000` stays whole.
+        if token.spaced && backed_by.is_none() && !zero_follows(&text[token.span.clone()]) {
             let parts: Vec<Finding> = tokens_of(&text[token.span.clone()], false)
                 .iter()
                 .map(|part| Finding {
@@ -239,6 +240,11 @@ fn findings(
         });
     }
     out
+}
+
+/// Whether a space and then a zero stand in `text`.
+fn zero_follows(text: &str) -> bool {
+    text.split(SPACES).skip(1).any(|part| part.starts_with('0'))
 }
 
 /// Where `name` stands in `text` as a whole: not as part of a longer word
@@ -303,11 +309,12 @@ pub struct Amount {
 /// `1.234 EUR` is a thousand to a German and a little over one to an
 /// American, so it is left out, and whoever needed it finds it missing. So
 /// is `2024 USD`, which a table may mean as a year and a heading, and so is
-/// `10 500,00 EUR`, which may be ten of something at five hundred.
+/// `10 500,00 EUR`, which may be ten of something at five hundred, whatever
+/// kind of gap is between the two.
 pub fn amounts(text: &str) -> Vec<Amount> {
     tokens(text)
         .into_iter()
-        .filter(|token| !token.like_a_year && !token.spaced)
+        .filter(|token| !token.like_a_year && !token.spaced && !cut_short(text, &token.span))
         .filter_map(|token| match (token.wants, token.readings.as_slice()) {
             (Wants::Money(currency), [only]) => Some(Amount {
                 span: token.span,
@@ -357,7 +364,7 @@ impl Reading {
             return None;
         }
         let mut ulp = 1;
-        while digits.is_multiple_of(ulp * 10) && ulp * 100 <= digits {
+        while ulp <= digits / 100 && digits.is_multiple_of(ulp * 10) {
             ulp *= 10;
         }
         Some(Reading {
@@ -421,11 +428,12 @@ impl Token {
     }
 
     fn find(&self, facts: &[Fact], admits: impl Fn(&Reading, Fact) -> bool) -> Option<Fact> {
-        self.readings.iter().find_map(|reading| {
+        let t = self;
+        t.readings.iter().find_map(|r| {
             facts
                 .iter()
                 .copied()
-                .find(|f| self.wants.agrees(f.kind) && admits(reading, *f))
+                .find(|f| t.wants.agrees(f.kind) && admits(r, *f))
         })
     }
 }
@@ -576,6 +584,22 @@ fn spaced_thousands(text: &str, start: usize, i: usize, j: usize) -> Option<usiz
         || currency_after(text, unit.end).is_some()
         || currency_before(text, start).is_some();
     money.then_some(end)
+}
+
+/// Whether the number at `span` could be the end or the beginning of one
+/// whose thousands are set apart by a gap of any kind or length.
+fn cut_short(text: &str, span: &Range<usize>) -> bool {
+    let first = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let last = |s: &str| s.bytes().rev().take_while(u8::is_ascii_digit).count();
+    // Up to three digits, and not the end of a date or of a decimal.
+    let head = |s: &str| {
+        let n = last(s);
+        (1..=3).contains(&n) && !s[..s.len() - n].ends_with(['.', ',', '-', '/', '\''])
+    };
+    let (before, amount, after) = (&text[..span.start], &text[span.clone()], &text[span.end..]);
+    let (left, right) = (before.trim_end(), after.trim_start());
+    (left.len() < before.len() && first(amount) == 3 && head(left))
+        || (right.len() < after.len() && first(right) == 3 && head(amount))
 }
 
 struct Unit {

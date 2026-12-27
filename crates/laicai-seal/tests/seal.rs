@@ -919,6 +919,17 @@ fn a_round_amount_in_a_letter_is_read_as_rounded() {
 }
 
 #[test]
+fn a_round_amount_of_any_length_is_read_without_overflowing() {
+    let held = [Fact::from(Money::from_minor(33_333_333, Currency::EUR))];
+    for (lead, most) in [("1", 38), ("5", 37), ("17", 37), ("99", 36)] {
+        for zeros in 0..=most {
+            let text = format!("EUR {lead}{}", "0".repeat(zeros));
+            assert_eq!(marked(&text, &held, &[]).len(), 1, "{text}");
+        }
+    }
+}
+
+#[test]
 fn the_digits_in_a_name_are_not_a_figure() {
     let names = [
         "S&P 500 Tracker",
@@ -974,9 +985,31 @@ fn spaces_may_set_thousands_apart_in_a_letter_and_never_in_a_document() {
     ];
     assert_eq!(marked("Position 12 500 EUR", &two, &[]), Vec::<&str>::new());
     assert_eq!(marked("rows 100 200 300", &[], &[]).len(), 3);
+    // A number does not begin with `000`, whatever was served as 5 or 0.
+    let small = [
+        Fact::from(5),
+        Fact::from(Money::from_minor(0, Currency::EUR)),
+    ];
+    for text in ["5 000 EUR", "EUR 5 000 000", "EUR 5 000,00"] {
+        assert_eq!(marked(text, &small, &[]), [text]);
+        assert_eq!(claims::unsupported(text, &small).len(), 1, "{text}");
+    }
     // A document gets no guess: ten at 330,00, or 10330,00?
-    for text in ["brut 1 330,00 EUR", "10 330,00 EUR", "EUR 1\u{a0}330,00"] {
-        assert_eq!(claims::amounts(text), [], "{text}");
+    for gap in [
+        " ", "  ", "\t", "\n", "\u{a0}", "\u{202f}", "\u{2009}", "\u{2007}",
+    ] {
+        for text in ["1_330,00 EUR", "brut 10_330,00 EUR", "EUR 1_330,00"] {
+            let text = text.replace('_', gap);
+            assert_eq!(claims::amounts(&text), [], "{text:?}");
+        }
+        for text in [
+            "15.05.2026_330,00 EUR",
+            "10 Stk_330,00 EUR",
+            "EUR 330,00_150 Stk",
+        ] {
+            let text = text.replace('_', gap);
+            assert_eq!(claims::amounts(&text).len(), 1, "{text:?}");
+        }
     }
     let whole = Fact::from(Money::from_minor(133_000, Currency::EUR));
     assert!(!claims::states("1 330,00 EUR", whole));

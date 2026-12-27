@@ -23,7 +23,7 @@ main() {
     file=laicai-$target
 
     room=$(mktemp -d)
-    trap 'rm -rf "$room"' EXIT
+    trap 'rm -rf "$room" "$into/.laicai.$$"' EXIT
     trap 'exit 1' HUP INT TERM
     curl -fsSL "$from/$file" -o "$room/$file" || refuse "could not download $from/$file"
     curl -fsSL "$from/$file.sha256" -o "$room/$file.sha256" || refuse "could not download $from/$file.sha256"
@@ -41,6 +41,7 @@ main() {
         refuse "$file does not run here; on Linux it needs glibc 2.39, as in Ubuntu 24.04 or Debian 13"
 
     mkdir -p "$into"
+    [ ! -d "$into/laicai" ] || refuse "$into/laicai is a directory"
     # Beside its place first, so that a running laicai is replaced whole.
     cp "$room/$file" "$into/.laicai.$$"
     mv -f "$into/.laicai.$$" "$into/laicai"

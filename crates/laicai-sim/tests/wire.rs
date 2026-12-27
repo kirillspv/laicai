@@ -604,6 +604,15 @@ fn the_gateway_does_the_arithmetic_and_only_on_what_it_served() {
         invested,
         json!({ "op": "difference", "of": [figure, "250252.96"], "result": "158700.00", "unit": "EUR" })
     );
+    // Not a served figure with something after it, which would be a sum
+    // over 18,000 where 18,000,000 was written.
+    for text in ["EUR 18000 000", "EUR 18 000 000", "18000.00 1"] {
+        let sum = json!({ "op": "sum", "of": [text, figure] });
+        assert_eq!(
+            refusal(&mut g, "calculate", &sum),
+            format!("`{text}` is not a figure this session has served; read it first")
+        );
+    }
     // The result is itself a served figure: it can be an operand, and it
     // passes the claim check.
     let cash_share = answer(

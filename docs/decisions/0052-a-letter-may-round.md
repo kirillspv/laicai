@@ -15,7 +15,7 @@ Where the 271 came from:
 | digits in a name (`Fund 500`, `Emittent 01542`) | 185 |
 | a round amount written out (`EUR 985,000` for 985,353.34) | 55 |
 | a figure the gateway had shown and not noted down | 9 |
-| spaced thousands, `per cent`, `1 Million` and other spellings | 22 |
+| the rest: spaced thousands, `per cent`, shares rounded twice, "more than" | 22 |
 
 ## What was decided
 
@@ -34,14 +34,18 @@ Where the 271 came from:
    served as 10.45, and a person makes 10.5 of that.
 5. **Only a letter gets this.** `calculate` still wants a figure as it was
    served, and a document read by the gateway is never helped to a figure.
-   There, thousands set apart by spaces are refused: `1 330,00 EUR` used to be
-   read as 330.00.
+   There, thousands set apart by a gap of any kind are refused: `1 330,00 EUR`
+   used to be read as 330.00.
 
 ## What it costs
 
 The same 72 letters, checked again, give 50 marks: the 41 wrong figures,
 the 2 sums, and 7 that are right. The rules were written with these letters
 in view, so other letters will do less well.
+
+Two numbers side by side are still two where that is the honest reading, so
+`1 330,00 EUR` passes in a letter when a count of 1 and 330.00 EUR were
+served, as it did before.
 
 A wrong round amount now has the chance that `0.98 million` always had.
 With one digit of a true amount changed and written out in full, some served
