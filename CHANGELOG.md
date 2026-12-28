@@ -10,6 +10,9 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its
   figures from them.
+- **Fixed:** a movement out of a bank's file could be booked a second time
+  once the first booking had left the server's memory for the history on the
+  disk.
 
 ## 0.2.0, 2026-12-26
 

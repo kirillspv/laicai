@@ -565,10 +565,12 @@ notice or a memo worded like one is not.
 proposal of it waits, and once it is booked, a second proposal of the
 same movement is refused, from the same file or from another that
 reports it again, before a restart or after. If the first was declined or
-lapsed, it may be proposed again. Two trades alike in every figure on one
+lapsed, it may be proposed again. How long ago it was booked makes no
+difference. Two trades alike in every figure on one
 day are one movement to laicai; the second is entered by hand.
 `sim`: `a_movement_the_bank_reports_once_is_booked_once`,
-`a_movement_whose_proposal_was_declined_can_be_proposed_again` · `laicai`:
+`a_movement_whose_proposal_was_declined_can_be_proposed_again`,
+`a_movement_booked_long_ago_is_not_booked_again` · `laicai`:
 `a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing` ·
 `sim`
 
