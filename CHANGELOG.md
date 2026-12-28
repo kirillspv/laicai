@@ -10,6 +10,11 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
   ([`paper/laicai.pdf`](paper/laicai.pdf)): six theorems with proofs, three
   new experiments with their raw results, and a program that prints its
   figures from them.
+- **A reviewer is told what is booked already.** A proposal from a document
+  that was booked before, or with the figures of another booking, shows that
+  one under `booked_before`, and is approved as reviewed or not at all. The
+  agent is told nothing.
+  ([0052](docs/decisions/0052-what-is-booked-already-is-shown.md))
 - **Fixed:** a movement out of a bank's file could be booked a second time
   once the first booking had left the server's memory for the history on the
   disk.

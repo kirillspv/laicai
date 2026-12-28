@@ -769,6 +769,7 @@ fn statements_and_the_queue(before: &[Value], after: &[Value]) {
             "effective": "2026-04-18" } });
         let told = run.ask(Tool::ProposeBooking, &back);
         assert_eq!(told["status"], "reserved", "{told}");
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &ben(), true, true).unwrap();
     }
     run.archive.extend(run.gateway.take_archive());
@@ -861,6 +862,7 @@ fn no_two_decisions_have_a_salt_that_can_be_guessed() {
     let mut run = Run::with(&json!([]), ON_FILE);
     for id in [1, 2] {
         run.propose_fee(id, 1, "10.00");
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &ben(), true, true).unwrap();
     }
     let mine = decisions(&run.gateway.take_archive());

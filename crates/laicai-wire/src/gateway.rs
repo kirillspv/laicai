@@ -31,6 +31,7 @@ use crate::tools;
 use crate::world::World;
 
 mod analysis;
+mod before;
 mod custody;
 mod daily;
 mod evidence;
@@ -132,6 +133,8 @@ pub struct Gateway {
     recalled: BTreeMap<(CellId, u64), Value>,
     /// Who the log says approved a proposal first, where it takes two.
     firsts: BTreeMap<(CellId, u64), First>,
+    /// What each proposal was of, to know another of the same.
+    proposed: BTreeMap<(CellId, u64), before::Proposed>,
     /// Which accounts the documents of a call asked to be paid.
     asked: BTreeMap<(CellId, u64), Vec<String>>,
     /// The banks' files this run has filed, and those the log says came,
@@ -241,9 +244,22 @@ enum Settled {
 const DECISION: &[u8] = b"decision";
 const FIRST_OF_TWO: &str = "first_of_two";
 
-/// What a person hears who approves a payment that completes something, or
-/// may, and does not say that they looked.
-const LOOK_FIRST: &str = "not allowed: look at `completes` in the list of what waits, which is what this payment would complete among the client's own as they are now, then approve it as reviewed";
+/// What a person hears who approves a proposal that there is something to
+/// look at beside, and does not say that they looked.
+fn look_first(look: Option<&Value>) -> Refusal {
+    let there = |name: &str| look.is_some_and(|look| look.get(name).is_some());
+    let mut at = Vec::new();
+    if there("completes") {
+        at.push("`completes` in the list of what waits, which is what this payment would complete among the client's own as they are now");
+    }
+    if there("booked_before") {
+        at.push("`booked_before` in the list of what waits, which is what is booked or waits with the same document or the same figures");
+    }
+    Refusal(format!(
+        "not allowed: look at {}, then approve it as reviewed",
+        at.join(", and at ")
+    ))
+}
 
 /// A reservation, and what its reviewer is shown.
 struct Waiting {
@@ -251,12 +267,12 @@ struct Waiting {
     brief: Value,
     /// Who approved it first, where it takes two.
     first: Option<First>,
-    /// Who approved it without looking at what it completes, and was asked
-    /// to look first.
+    /// Who approved it without looking at what is shown beside it, and was
+    /// asked to look first.
     unread: Vec<String>,
-    /// What it completes, as last listed for each person, by their name. The
-    /// agent can change that with another proposal, after they looked and
-    /// before they decide.
+    /// What there was to look at, as last listed for each person, by their
+    /// name. The agent can change that with another proposal, after they
+    /// looked and before they decide.
     shown: BTreeMap<String, Option<Value>>,
 }
 
@@ -264,8 +280,8 @@ struct Waiting {
 #[derive(Clone, Debug)]
 struct First {
     by: String,
-    /// What it completed when they approved it. Had they seen something
-    /// else, they might not have.
+    /// What there was to look at when they approved it. Had they seen
+    /// something else, they might not have.
     saw: Option<Value>,
 }
 
@@ -281,11 +297,12 @@ impl Waiting {
         }
     }
 
-    /// The first approval, if it still counts for a payment that by now
-    /// completes `completes`. It was of what that person was shown. If it is
-    /// something else since, whoever approves next is the first to know.
-    fn approved_first(&self, completes: Option<&Value>) -> Option<&First> {
-        (self.first.as_ref()).filter(|first| completes.is_none() || first.saw.as_ref() == completes)
+    /// The first approval, if it still counts for a payment beside which
+    /// there is by now `look` to look at. It was of what that person was
+    /// shown. If it is something else since, whoever approves next is the
+    /// first to know.
+    fn approved_first(&self, look: Option<&Value>) -> Option<&First> {
+        (self.first.as_ref()).filter(|first| look.is_none() || first.saw.as_ref() == look)
     }
 }
 
@@ -356,6 +373,7 @@ impl Gateway {
             recalled: BTreeMap::new(),
             received: BTreeSet::new(),
             firsts: BTreeMap::new(),
+            proposed: BTreeMap::new(),
             asked: BTreeMap::new(),
             proposed_from: BTreeMap::new(),
             logged_files: BTreeSet::new(),
@@ -627,28 +645,29 @@ impl Gateway {
     pub fn show(&mut self, cell: CellId, to: &str) -> Vec<Value> {
         let briefs = self.briefs(cell);
         let mut shown = Vec::with_capacity(briefs.len());
-        for (id, brief, completes) in briefs {
+        for (id, brief, look) in briefs {
             let open = self.reserved.get_mut(&cell);
             if let Some(waiting) = open.and_then(|open| open.get_mut(&id)) {
-                waiting.shown.insert(to.to_owned(), completes);
+                waiting.shown.insert(to.to_owned(), look);
             }
             shown.push(brief);
         }
         shown
     }
 
-    /// Each reservation of `cell` with its brief and what it completes.
+    /// Each reservation of `cell` with its brief, and what of that is to be
+    /// looked at before anyone approves.
     fn briefs(&self, cell: CellId) -> Vec<(u64, Value, Option<Value>)> {
         let mut past = self.past(cell, shape::READ);
         let open = self.reserved.get(&cell).into_iter().flatten();
         open.map(|(id, w)| {
-            let found = self.found(cell, w, &mut past);
+            let (found, look) = self.beside(cell, w, &mut past);
             let mut brief = w.brief.clone();
-            if let Some(first) = w.approved_first(found.completes.as_ref()) {
+            if let Some(first) = w.approved_first(look.as_ref()) {
                 brief["first_approval_by"] = json!(first.by);
             }
             found.add_to(&mut brief);
-            (*id, brief, found.completes)
+            (*id, brief, look)
         })
         .collect()
     }
@@ -685,18 +704,18 @@ impl Gateway {
         post: bool,
     ) -> Result<(), Refusal> {
         let waiting = self.reserved.get(&cell).and_then(|open| open.get(&id));
-        let found = waiting.map(|w| self.found(cell, w, &mut self.past(cell, shape::READ)));
-        let found = found.unwrap_or_default();
+        let found = waiting.map(|w| self.beside(cell, w, &mut self.past(cell, shape::READ)));
+        let (found, to_look_at) = found.unwrap_or_default();
         let unread = waiting.map(|w| w.unread.clone()).unwrap_or_default();
         let (Actor::Human { id: by, .. } | Actor::Agent { id: by, .. }) = approver;
-        let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&found.completes));
-        let look = found.completes.is_some() && !(reviewed && seen);
+        let seen = waiting.is_some_and(|w| w.shown.get(by) == Some(&to_look_at));
+        let look = to_look_at.is_some() && !(reviewed && seen);
         let outcome = self.resolve(
             cell,
             id,
             approver,
             (reviewed, look),
-            found.completes.as_ref(),
+            to_look_at.as_ref(),
             post,
         );
         // An entry of its own would tell the agent, who sees the log grow,
@@ -708,7 +727,7 @@ impl Gateway {
             {
                 waiting.unread.push(by.clone());
             }
-            return Err(Refusal(LOOK_FIRST.into()));
+            return Err(look_first(to_look_at.as_ref()));
         }
         let mut event = json!({
             "event": "decision", "cell": cell.0, "reservation": id, "by": by, "reviewed": reviewed, "at": self.now,
@@ -727,9 +746,10 @@ impl Gateway {
         // hashes of entries beside its own and could try what it guesses
         // against them, so there is something in here nobody can guess.
         found.add_to(&mut event);
-        if !seen && let Some(completes) = event.as_object_mut().and_then(|e| e.remove("completes"))
-        {
-            event["completes_not_shown"] = completes;
+        for name in shape::TO_LOOK_AT.iter().filter(|_| !seen) {
+            if let Some(unseen) = event.as_object_mut().and_then(|e| e.remove(*name)) {
+                event[format!("{name}_not_shown")] = unseen;
+            }
         }
         if !unread.is_empty() {
             event["approved_unread_by"] = json!(unread);
@@ -754,7 +774,7 @@ impl Gateway {
         id: u64,
         approver: &Actor,
         (reviewed, look): (bool, bool),
-        completes: Option<&Value>,
+        to_look_at: Option<&Value>,
         post: bool,
     ) -> Result<Settled, Refusal> {
         let waiting = self
@@ -774,7 +794,7 @@ impl Gateway {
                 // Where it takes two, the first approval books nothing
                 // and the second has to be someone else's.
                 if let Some(why) = waiting.brief["second_person"].as_str() {
-                    match waiting.approved_first(completes) {
+                    match waiting.approved_first(to_look_at) {
                         Some(first) if same_person(&first.by, by) => {
                             return Err(Refusal(format!(
                                 "not allowed: {why}, so a second person has to approve, and you were the first"
@@ -791,7 +811,7 @@ impl Gateway {
                         None => {
                             let first = First {
                                 by: by.clone(),
-                                saw: completes.cloned(),
+                                saw: to_look_at.cloned(),
                             };
                             if let Some(waiting) = self
                                 .reserved
@@ -1391,7 +1411,7 @@ impl Gateway {
         let mut steered = self.told_outside.contains(&self.session.grant.agent);
         steered |= self.sources(args)?;
         let mut doubts = Vec::new();
-        let mut movement = None;
+        let (mut movement, mut document) = (None, None);
         if let Some(evidence) = args.get("evidence") {
             let grounding = self.ground(&args["reading"], evidence, self.custodian(args)?)?;
             if !grounding.contradicted.is_empty() {
@@ -1399,6 +1419,7 @@ impl Gateway {
             }
             doubts = grounding.doubts;
             movement = grounding.movement;
+            document = grounding.document;
             steered = true;
         }
         let paid = self.where_paid(args)?;
@@ -1442,6 +1463,10 @@ impl Gateway {
                     "legs": legs, "reading": args["reading"],
                     "shaped_by_untrusted_text": steered,
                 });
+                if let Some(document) = document {
+                    // A restart finds here what it was booked from.
+                    brief["document_digest"] = json!(document);
+                }
                 self.for_the_reviewers(id, &mut brief, &mut findings, movement, paid);
                 brief["findings"] = json!(findings);
                 self.log_proposal(id, &reserved, &brief);

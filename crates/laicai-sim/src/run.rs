@@ -106,6 +106,8 @@ struct Sim {
     /// The office as it began, to look names up in.
     fixture: Arc<World>,
     gateway: Gateway,
+    /// Whether a capital call from a notice has been booked.
+    called: bool,
     journal: Journal<MemStorage>,
     /// The same commands applied to a book that keeps everything in memory.
     plain: Book,
@@ -170,6 +172,7 @@ pub fn run(seed: u64, ticks: u64) -> Outcome {
         rng: Rng::new(seed),
         fixture: Arc::new(fixture::office().0),
         gateway,
+        called: false,
         journal,
         plain,
         past: history.files(),
@@ -1197,6 +1200,15 @@ impl Sim {
                 if said.contains("gathering") || said.contains("completes") {
                     self.violation("an agent was told of a shape");
                 }
+                // Both notices are of one call: 2,500 euros on one day.
+                let before = brief.and_then(|b| b["booked_before"]["bookings"].as_array());
+                let booked = |b: &Value| b["status"] == "booked" && b["same_figures"] == true;
+                if self.called && !before.is_some_and(|all| all.iter().any(booked)) {
+                    self.violation("a reviewer was not shown that a call was booked before");
+                }
+                if said.contains("booked_before") {
+                    self.violation("an agent was told what is booked already");
+                }
                 self.two_for_a_strange_account(id, strange);
             }
             Some("refused") => self.out.refused += 1,
@@ -1224,6 +1236,7 @@ impl Sim {
                 self.violation("a call to the account on file waited for a second person");
             }
             self.out.posted += 1;
+            self.called = true;
             return;
         }
         if !waits || self.gateway.book().digest() != before {
@@ -1243,6 +1256,7 @@ impl Sim {
                 self.violation("a second person could not approve a call");
             }
             self.out.posted += 1;
+            self.called = true;
         }
     }
 

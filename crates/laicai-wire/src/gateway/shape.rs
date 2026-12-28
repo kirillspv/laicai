@@ -159,6 +159,8 @@ pub(super) struct Found {
     /// The shapes, and whether everything was read. Nothing if there is
     /// nothing to look at.
     pub(super) completes: Option<Value>,
+    /// The bookings that have its document or its figures already.
+    pub(super) booked_before: Option<Value>,
     /// Why a loop or a spread could not be looked for.
     unknown_payee: Option<&'static str>,
     /// How many payments of the window name nobody, and are in no shape.
@@ -172,6 +174,9 @@ impl Found {
         if let Some(completes) = &self.completes {
             shown["completes"] = completes.clone();
         }
+        if let Some(booked) = &self.booked_before {
+            shown["booked_before"] = booked.clone();
+        }
         if let Some(why) = self.unknown_payee {
             shown["loops_not_looked_for"] = json!(why);
         }
@@ -181,10 +186,41 @@ impl Found {
     }
 }
 
+/// What a reviewer has to have looked at before they approve.
+pub(super) const TO_LOOK_AT: [&str; 2] = ["completes", "booked_before"];
+
+/// The part of `shown`, a brief or a logged decision, that is to be looked
+/// at. `None` if there is nothing.
+pub(super) fn to_look_at(shown: &Value) -> Option<Value> {
+    let found = TO_LOOK_AT.iter().filter_map(|name| {
+        let value = shown.get(name)?;
+        Some(((*name).to_owned(), value.clone()))
+    });
+    let found: serde_json::Map<_, _> = found.collect();
+    (!found.is_empty()).then_some(Value::Object(found))
+}
+
 impl Gateway {
+    /// Everything the reviewers of `waiting` are shown beside its brief, and
+    /// what of that they have to look at.
+    pub(super) fn beside(
+        &self,
+        cell: CellId,
+        waiting: &Waiting,
+        past: &mut Past,
+    ) -> (Found, Option<Value>) {
+        let found = Found {
+            booked_before: self.booked_before(cell, waiting),
+            ..self.found(cell, waiting, past)
+        };
+        let mut shown = json!({});
+        found.add_to(&mut shown);
+        (found, to_look_at(&shown))
+    }
+
     /// The shapes `waiting` would complete if it were approved, `past` being
     /// what [`Gateway::past`] has of its client.
-    pub(super) fn found(&self, cell: CellId, waiting: &Waiting, past: &mut Past) -> Found {
+    fn found(&self, cell: CellId, waiting: &Waiting, past: &mut Past) -> Found {
         let Held::Known(reserved) = &waiting.held else {
             return Found::default();
         };
@@ -267,6 +303,7 @@ impl Gateway {
         let anything = !shapes.is_empty() || !whole;
         Found {
             completes: anything.then(|| json!({ "shapes": shapes, "all_payments_read": whole })),
+            booked_before: None,
             unknown_payee,
             unnamed: past.unnamed.iter().filter(|(day, _)| *day >= begin).count(),
         }
@@ -794,7 +831,10 @@ fn has_word(text: &str, account: &str) -> bool {
 
 /// Up to `most` of `postings`, and whether that is all of them and none
 /// failed to be read.
-fn read<T, E>(postings: impl Iterator<Item = Result<T, E>>, most: usize) -> (Vec<T>, bool) {
+pub(super) fn read<T, E>(
+    postings: impl Iterator<Item = Result<T, E>>,
+    most: usize,
+) -> (Vec<T>, bool) {
     let mut taken = Vec::new();
     for posting in postings {
         match posting {

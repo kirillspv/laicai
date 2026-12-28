@@ -301,6 +301,33 @@ to be seen.
 `what_a_book_had_more_of_is_not_called_whole`,
 `a_salt_takes_the_secret_the_client_and_the_place` · `sim`
 
+**P9. A reviewer is told what is booked already, and an agent never is.**\*
+Beside a proposal the reviewers are shown the client's other bookings, made
+or waiting, that came from the same document, and those with the same
+figures: the kind of event, the security or holding, the day and the cash
+that moved. The dividends, calls and distributions of the office file are
+looked at too. Nothing is refused for it. The approval has to say that they
+looked, and counts for what the queue last listed to that person, as with
+P8; what they were shown is logged with the decision. A proposal that was
+declined or has lapsed is not shown. A restart changes none of it. The
+agent's answer is the same either way. Where not every booking could be
+read, `all_bookings_read` is false and that has to be looked at too.
+`sim`: `a_notice_booked_before_is_shown_to_the_next_reviewer`,
+`a_dividend_already_on_the_statement_is_shown_with_its_notice`,
+`the_tax_on_a_dividend_is_not_taken_for_a_dividend`,
+`a_booking_that_differs_in_the_day_or_the_money_is_not_shown`,
+`two_copies_of_a_notice_that_wait_together_are_both_shown`,
+`a_call_in_another_letter_is_shown_by_its_figures`,
+`a_call_the_office_opened_with_is_shown`,
+`a_notice_whose_proposal_was_declined_is_not_called_booked`,
+`a_notice_whose_proposal_lapsed_is_not_called_booked`,
+`what_was_booked_before_is_still_known_after_a_restart`,
+`it_is_approved_as_reviewed_and_after_a_look_or_not_at_all`,
+`a_copy_proposed_after_the_look_has_the_reviewer_look_again`,
+`one_declined_unseen_is_logged_as_not_shown`,
+`the_agent_is_told_nothing_of_it`,
+`the_log_does_not_hold_a_digest_that_a_guess_can_be_tried_against` · `sim`
+
 **P8a. Shapes are counted, not estimated, and only from what came
 before.** For every payment, loops of up to eight payments, spreads and
 gatherings are those an exhaustive search of the window finds. The work

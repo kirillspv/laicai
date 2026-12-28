@@ -171,9 +171,10 @@ limits in front.
   text the agent may not read, and attempts are logged. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
-- Nothing notices that a document has been booked before. A notice stays
-  listed after its proposal is posted, and a statement line may be the
-  same dividend. The reviewer has to know what was booked.
+- A document that was booked before is shown to the reviewer as that, and
+  so is a booking with the same figures (P9). One whose day or amount
+  differs is not, nor are the office file's own fees, purchases and sales.
+  There the reviewer still has to know what was booked.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
   honest; what it leads to waits for a person either way.

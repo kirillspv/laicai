@@ -12,6 +12,7 @@
 //! document. The document's words still never reach it.
 
 use super::{Gateway, Refusal, parse_date};
+use crate::guard;
 use laicai_core::{Currency, CustodianId, Money, Units};
 use laicai_flow::Handle;
 use laicai_gate::Doubt;
@@ -41,6 +42,9 @@ pub(super) struct Grounding {
     /// The mark of the bank's movement the reading is, when the evidence
     /// is a bank's file.
     pub movement: Option<laicai_core::Digest>,
+    /// What the document is known by, when it is not a bank's file, which
+    /// has many bookings in it.
+    pub document: Option<String>,
 }
 
 impl Gateway {
@@ -90,7 +94,14 @@ impl Gateway {
             .and_then(Value::as_str)
             .and_then(Currency::from_code);
 
-        let mut grounding = Grounding::default();
+        let mut grounding = Grounding {
+            document: Some(guard::document_digest(
+                &self.pseudonyms,
+                self.session.grant.cell,
+                document,
+            )),
+            ..Grounding::default()
+        };
         self.holding_named(reading, cited, document, &mut grounding)?;
         for field in FIELDS {
             let Some(value) = reading.get(field).and_then(Value::as_str) else {

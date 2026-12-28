@@ -32,7 +32,7 @@ const PROPOSED: &[u8] = b"proposed";
 
 /// Transfers below this were made by an office opening. A proposal's
 /// carry its cell above this bit.
-const PROPOSALS_FROM: u128 = 1 << 80;
+pub(super) const PROPOSALS_FROM: u128 = 1 << 80;
 
 impl Gateway {
     /// Logs what was proposed, by whom, and a digest of what it reserved.
@@ -45,6 +45,9 @@ impl Gateway {
             "legs": reserved.sealed().to_hex(), "at": self.now,
         });
         self.asked(self.session.grant.cell, id, brief);
+        let proposal = reserved.proposal();
+        let whose = (self.session.grant.cell, id);
+        self.remember(whose, Some(&proposal.reading), proposal.at, brief);
         self.note(self.session.grant.cell, PROPOSED, &event);
     }
 
@@ -105,7 +108,7 @@ impl Gateway {
                     (Some(super::FIRST_OF_TWO), Some(by)) => {
                         let first = super::First {
                             by: by.to_owned(),
-                            saw: event.get("completes").cloned(),
+                            saw: super::shape::to_look_at(&event),
                         };
                         self.firsts.insert((cell, id), first);
                     }
@@ -129,6 +132,12 @@ impl Gateway {
                 }
                 self.firsts.remove(&(cell, id));
                 self.asked(cell, id, &event["brief"]);
+                let reading = self.event(&event["brief"]["reading"]).ok();
+                let at = event["custodian"]
+                    .as_u64()
+                    .and_then(|c| u16::try_from(c).ok());
+                let at = at.map_or(CustodianId::HOUSE, CustodianId);
+                self.remember((cell, id), reading.as_ref(), at, &event["brief"]);
                 self.recalled.insert((cell, id), event);
             }
         }

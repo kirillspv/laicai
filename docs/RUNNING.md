@@ -153,6 +153,22 @@ says why, where nothing tells whom a call would pay, and
 `payments_that_name_nobody` how many statement lines of the window have no
 `counterparty`. A loop is found best where the counterparty is an IBAN.
 
+Under `booked_before` they find what is booked, or waits, and looks like the
+same thing: because it was made from the same document, or because the kind
+of event, the security or holding, the day and the cash that moved are the
+same.
+
+```json
+"booked_before": { "all_bookings_read": true, "bookings": [ {
+  "reservation": 41, "status": "booked", "custodian": 0, "kind": "dividend",
+  "date": "2026-05-15", "amount": "265.05", "currency": "EUR",
+  "same_document": true, "same_figures": true } ] }
+```
+
+A line of the office file has `"from": "the office file"` in place of a
+reservation. This is approved with `"reviewed": true` like the shapes, and
+the agent is not told of it either.
+
 ## A bank's payments
 
 Whoever has both ends of every payment can ask about all of them. The file
